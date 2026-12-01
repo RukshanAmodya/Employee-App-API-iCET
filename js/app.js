@@ -1,6 +1,9 @@
 let allEmployees = [];
+let employeeModal;
 
 document.addEventListener('DOMContentLoaded', () => {
+  employeeModal = new bootstrap.Modal(document.getElementById('employeeModal'));
+
   loadDepartments();
   loadEmployees();
 
@@ -8,6 +11,9 @@ document.addEventListener('DOMContentLoaded', () => {
   departmentSelect.addEventListener('change', (e) => {
     loadDesignations(e.target.value);
   });
+
+  document.getElementById('btnAddNew').addEventListener('click', resetForm);
+  document.getElementById('employeeForm').addEventListener('submit', handleFormSubmit);
 
   const searchInput = document.getElementById('searchInput');
   searchInput.addEventListener('input', (e) => {
@@ -20,6 +26,103 @@ document.addEventListener('DOMContentLoaded', () => {
     renderEmployeeTable(filtered);
   });
 });
+
+// Reset modal form for adding a new employee
+function resetForm() {
+  document.getElementById('employeeForm').reset();
+  document.getElementById('employeeId').value = '';
+  document.getElementById('employeeModalLabel').textContent = 'Add New Employee';
+  document.getElementById('btnSaveEmployee').textContent = 'Save Employee';
+  const desigSelect = document.getElementById('designationId');
+  desigSelect.innerHTML = '<option value="">Select department first</option>';
+  desigSelect.disabled = true;
+}
+
+// Handle Create or Update form submission
+async function handleFormSubmit(e) {
+  e.preventDefault();
+
+  const employeeId = document.getElementById('employeeId').value;
+  const payload = {
+    fullName: document.getElementById('fullName').value.trim(),
+    email: document.getElementById('email').value.trim(),
+    phone: document.getElementById('phone').value.trim() || null,
+    gender: document.getElementById('gender').value || null,
+    dateOfJoining: document.getElementById('dateOfJoining').value || null,
+    departmentId: document.getElementById('departmentId').value
+      ? Number(document.getElementById('departmentId').value)
+      : null,
+    designationId: document.getElementById('designationId').value
+      ? Number(document.getElementById('designationId').value)
+      : null,
+    employeeType: document.getElementById('employeeType').value || null,
+    salary: document.getElementById('salary').value
+      ? Number(document.getElementById('salary').value)
+      : null
+  };
+
+  try {
+    if (employeeId) {
+      await apiPut(`/EmployeeApp/UpdateEmployee?id=${employeeId}`, payload);
+      showAlert('success', 'Employee updated successfully.');
+    } else {
+      await apiPost('/EmployeeApp/CreateEmployee', payload);
+      showAlert('success', 'Employee created successfully.');
+    }
+
+    employeeModal.hide();
+    loadEmployees();
+  } catch (err) {
+    console.error('Error saving employee:', err);
+    showAlert('danger', 'Failed to save employee. Please check the form fields and try again.');
+  }
+}
+
+// Load a single employee by ID and open modal for editing
+async function editEmployee(id) {
+  try {
+    const res = await apiGet(`/EmployeeApp/${id}`);
+    const emp = res.data || res;
+
+    document.getElementById('employeeId').value = emp.employeeId ?? emp.id ?? id;
+    document.getElementById('fullName').value = emp.fullName || '';
+    document.getElementById('email').value = emp.email || '';
+    document.getElementById('phone').value = emp.phone || '';
+    document.getElementById('gender').value = emp.gender || '';
+    document.getElementById('dateOfJoining').value = emp.dateOfJoining
+      ? emp.dateOfJoining.split('T')[0]
+      : '';
+    document.getElementById('employeeType').value = emp.employeeType || '';
+    document.getElementById('salary').value = emp.salary ?? '';
+
+    const deptId = emp.departmentId ?? '';
+    document.getElementById('departmentId').value = deptId;
+    await loadDesignations(deptId, emp.designationId);
+
+    document.getElementById('employeeModalLabel').textContent = 'Edit Employee';
+    document.getElementById('btnSaveEmployee').textContent = 'Update Employee';
+    employeeModal.show();
+  } catch (err) {
+    console.error('Failed to load employee details:', err);
+    showAlert('danger', 'Could not load employee details.');
+  }
+}
+
+// Delete an employee by ID
+async function deleteEmployee(id, name) {
+  if (!confirm(`Are you sure you want to delete "${name || 'this employee'}"?`)) {
+    return;
+  }
+
+  try {
+    await apiDelete(`/EmployeeApp/DeleteEmployee?id=${id}`);
+    showAlert('success', 'Employee deleted successfully.');
+    loadEmployees();
+  } catch (err) {
+    console.error('Failed to delete employee:', err);
+    showAlert('danger', 'Could not delete employee.');
+  }
+}
 
 // Fetch all employees from API
 async function loadEmployees() {
